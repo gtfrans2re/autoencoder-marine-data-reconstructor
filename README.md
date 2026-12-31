@@ -1,61 +1,92 @@
 # Autoencoder Marine Data Reconstructor
 
-This repository contains the third practical assignment (**TP3**) for the **INF7370 - Machine Learning** course at UQAM. The project focuses on unsupervised learning using a **Convolutional Autoencoder (CAE)** to learn compact latent representations (embeddings) of marine animal images.
+An unsupervised representation-learning and image reconstruction pipeline built around a **Convolutional Autoencoder (CAE)**. The model compresses `140×140` RGB images of marine animals (dolphins and sharks) into compact latent embeddings and reconstructs the original inputs, then evaluates embedding quality quantitatively via a downstream Linear SVM and qualitatively via t-SNE.
+
+---
 
 ## Project Overview
-The system is designed to compress RGB images of dolphins and sharks into a reduced feature space and then reconstruct them as accurately as possible.
 
-* **Task:** Image reconstruction and feature extraction (unsupervised).
-* **Dataset:** 4,200 total images (3,600 training/validation, 600 test).
-* **Target Classes:** Dolphins and Sharks.
-* **Input Dimensions:** 140x140 pixels, 3 channels (RGB).
+| Specification | Value |
+| :--- | :--- |
+| **Task** | Unsupervised image reconstruction & latent representation learning |
+| **Dataset Size** | 4,200 RGB images (`3,600` train/validation · `600` test) |
+| **Target Classes** | Dolphins, Sharks |
+| **Input Dimensions** | `140 × 140 × 3` (RGB), globally normalized (`1/255`) |
+| **Total Parameters** | `335,747` |
+
+---
 
 ## Architecture Design
-The model utilizes a symmetrical encoder-decoder structure with 335,747 total parameters.
+
+The network uses a symmetrical encoder–decoder Convolutional Autoencoder [1]:
 
 ### 1. Encoder (Feature Extraction)
-* **Layers:** Three convolutional blocks.
-* **Components:** `Conv2D` layers (32, 64, 128 filters), `BatchNormalization`, `ReLU` activation, and `MaxPooling2D`.
-* **Regularization:** `Dropout` (0.2) to prevent overfitting.
-* **Output:** Generates a compact **Embedding** vector used for downstream tasks.
+- **Structure:** 3 convolutional blocks (`Conv2D` with `32`, `64`, and `128` filters).
+- **Components:** `BatchNormalization`, `ReLU` activation, and `MaxPooling2D` per block.
+- **Regularization:** `Dropout(0.2)` to reduce overfitting.
+- **Output:** Compact latent embedding vector used for reconstruction and downstream classification.
 
-### 2. Decoder (Reconstruction)
-* **Layers:** Three symmetrical upsampling blocks.
-* **Components:** `Conv2D` layers followed by `UpSampling2D` to restore spatial dimensions.
-* **Final Layer:** `Conv2D` with **Sigmoid** activation to ensure output pixels are normalized between [0, 1].
-* **Post-processing:** `Cropping2D` to precisely match the 140x140 input size.
+### 2. Decoder (Image Reconstruction)
+- **Structure:** 3 symmetrical upsampling blocks (`Conv2D` + `UpSampling2D`) restoring spatial resolution.
+- **Output Layer:** `Conv2D` with `Sigmoid` activation to bound reconstructed pixel values to `[0, 1]`.
+- **Spatial Alignment:** `Cropping2D` to match the exact `140 × 140` input resolution.
+
+---
 
 ## Training & Hyperparameters
-* **Loss Function:** Mean Squared Error (MSE).
-* **Optimizer:** Adam (Initial Learning Rate: 0.001).
-* **Batch Size:** 16.
-* **Data Processing:** Global normalization (rescale 1/255). No data augmentation was used to ensure reconstruction fidelity.
-* **Callbacks:**
-    * **EarlyStopping:** Stopped training at epoch 73 to prevent overfitting.
-    * **ReduceLROnPlateau:** Halved learning rate after 5 epochs of stagnation.
+
+| Setting | Configuration |
+| :--- | :--- |
+| **Loss Function** | Mean Squared Error (MSE) |
+| **Optimizer** | Adam [2] (`lr = 0.001`) |
+| **Batch Size** | `16` |
+| **Preprocessing** | Pixel rescaling (`1/255`); no data augmentation to preserve reconstruction fidelity |
+| **EarlyStopping** | Triggered convergence at **epoch 73** |
+| **ReduceLROnPlateau** | Halved learning rate (`0.5×`) after 5 epochs without validation improvement |
+
+---
 
 ## Evaluation & Results
-The model achieved a stable convergence with a final validation loss of **0.003324**.
+
+The model converged cleanly to a final validation MSE loss of **`0.003324`**.
 
 ### 1. Visual Reconstruction
-The CAE effectively preserves general shapes and silhouettes of dolphins and sharks, though fine details remain slightly blurred due to the compression bottleneck.
+Reconstructed outputs preserve overall animal silhouettes, poses, and coarse marine backgrounds, with expected mild smoothing of high-frequency textures introduced by the compression bottleneck.
 
-### 2. SVM Classification (Latent Space Quality)
-To validate the informativeness of the learned embeddings, a Linear SVM was trained to classify species:
-* **Accuracy (Raw Pixels):** 59.00%.
-* **Accuracy (Learned Embeddings):** **68.00%**.
-* **Conclusion:** The encoder successfully extracted discriminative features without explicit labels, providing a 9% performance gain over raw data.
+### 2. Downstream Linear SVM Classification (Latent Space Quality)
+To measure whether the unsupervised encoder extracts discriminative features without label supervision, a Linear SVM [3] was trained on raw pixel vectors versus learned CAE embeddings:
 
-### 3. t-SNE Visualization
-A 2D projection of the embeddings via t-SNE shows a reasonable separation between the dolphin and shark classes, confirming the structural integrity of the latent space.
+| Input Representation | Test Accuracy | Delta |
+| :--- | :---: | :---: |
+| Raw Pixels (`140×140×3`) | `59.00%` | Baseline |
+| **CAE Learned Embeddings** | **`68.00%`** | **`+9.00%`** |
+
+### 3. Latent Space Visualization (t-SNE)
+A 2D **t-SNE** projection [4] of the extracted test embeddings shows coherent clustering and separation between dolphin and shark samples, confirming that the bottleneck captures semantically meaningful species structure without supervised labels.
+
+---
 
 ## Repository Structure
+
 ```text
 .
-├── 1_Modele_TP3.py      # Training script and CAE architecture
-├── 2_Evaluation_TP3.py  # SVM evaluation, t-SNE, and reconstruction plots
-├── README.md            # Project documentation
-└── INF7370_H25_TP3...   # Detailed technical report (PDF)
+├── 1_Modele_TP3.py      # CAE architecture definition and training pipeline
+├── 2_Evaluation_TP3.py  # Reconstruction plots, Linear SVM benchmark, and t-SNE projection
+└── README.md            # Project documentation
 ```
 
-**Authors**: Francois Gonothi Toure & Martial Zachee Kaljob Kollo
+---
+
+## References
+
+1. Masci, J., Meier, U., Cireşan, D., & Schmidhuber, J. (2011). *Stacked Convolutional Auto-Encoders for Hierarchical Feature Extraction*. International Conference on Artificial Neural Networks (ICANN), 52–59. https://doi.org/10.1007/978-3-642-21735-7_7
+2. Kingma, D. P., & Ba, J. (2015). *Adam: A Method for Stochastic Optimization*. International Conference on Learning Representations (ICLR). https://arxiv.org/abs/1412.6980
+3. Cortes, C., & Vapnik, V. (1995). *Support-Vector Networks*. Machine Learning, 20(3), 273–297. https://doi.org/10.1007/BF00994018
+4. van der Maaten, L., & Hinton, G. (2008). *Visualizing Data using t-SNE*. Journal of Machine Learning Research, 9(86), 2579–2605.
+
+---
+
+## Contributors
+
+- **Francois Gonothi Toure** ([@gtfrans2re](https://github.com/gtfrans2re))
+- **Martial Zachee Kaljob Kollo** ([@kaljob](https://github.com/kaljob))
